@@ -1392,6 +1392,11 @@
                     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
                     cell.fill = {
                         type: 'pattern',
+                        pattern: 'solid',
+                        fgColor: { argb: 'FF047857' }
+                    };
+                });
+
                 // Set Column Widths dynamically based on max number of photos in a column
                 worksheet.getColumn(1).width = 10;
                 file.columns.forEach((col, cIdx) => {
