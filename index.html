@@ -24,8 +24,8 @@
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     
-    <!-- SheetJS (XLSX) for real Excel Export -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- ExcelJS (for real Excel Export WITH embedded photos) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     
     <!-- jsPDF & AutoTable for real PDF Export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -901,17 +901,40 @@
                     <td class="py-2.5 px-3 border-r border-slate-200 text-center text-xs font-medium text-slate-400 bg-slate-50/60">
                         ${idx + 1}
                     </td>
-                    ${file.columns.map(col => `
-                        <td class="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap">
-                            ${escapeHtml(row[col.id] || '-')}
-                        </td>
-                    `).join('')}
+                    ${file.columns.map(col => {
+                        const val = row[col.id] || '';
+                        const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                        const textVal = col.type === 'photo' ? '' : val;
+
+                        if (photoVal && textVal) {
+                            return `
+                                <td class="py-2 px-3 border-r border-slate-200 whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                        <img src="${photoVal}" alt="Photo" class="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0">
+                                        <span>${escapeHtml(textVal)}</span>
+                                    </div>
+                                </td>
+                            `;
+                        }
+                        if (photoVal) {
+                            return `
+                                <td class="py-1.5 px-3 border-r border-slate-200 whitespace-nowrap">
+                                    <img src="${photoVal}" alt="Photo" class="w-11 h-11 object-cover rounded-lg border border-slate-200 shadow-xs">
+                                </td>
+                            `;
+                        }
+                        return `
+                            <td class="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap">
+                                ${escapeHtml(textVal || '-')}
+                            </td>
+                        `;
+                    }).join('')}
                     <td class="py-2 px-2 text-center whitespace-nowrap">
                         <div class="inline-flex items-center gap-1">
-                            <button onclick="openEntryModal('${row.id}')" class="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg" title="Edit">
+                            <button onclick="openEntryModal('${row.id}')" class="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition" title="Edit">
                                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                             </button>
-                            <button onclick="deleteRow('${row.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg" title="Delete">
+                            <button onclick="deleteRow('${row.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Delete">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             </button>
                         </div>
@@ -920,35 +943,68 @@
             `).join('');
         }
 
-        // Render Stack View (Mobile-Friendly Card Layout)
+        // Render Stack Cards View
         function renderStackCards(file, rows) {
             const container = document.getElementById('stack-view-container');
+
             container.innerHTML = rows.map((row, idx) => `
-                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm space-y-2.5">
                     <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                        <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                        <span class="text-xs font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg">
                             Entry #${idx + 1}
                         </span>
                         <div class="flex items-center gap-1">
-                            <button onclick="openEntryModal('${row.id}')" class="p-1.5 text-slate-500 hover:text-emerald-700 bg-slate-50 rounded-lg">
-                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            <button onclick="openEntryModal('${row.id}')" class="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
                             </button>
-                            <button onclick="deleteRow('${row.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 bg-slate-50 rounded-lg">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <button onclick="deleteRow('${row.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        ${file.columns.map(col => `
-                            <div class="bg-slate-50/70 px-3 py-2 rounded-xl">
-                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                    ${escapeHtml(col.name)}
-                                </span>
-                                <span class="text-sm font-semibold text-slate-800 break-words">
-                                    ${escapeHtml(row[col.id] || '-')}
-                                </span>
-                            </div>
-                        `).join('')}
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                        ${file.columns.map(col => {
+                            const val = row[col.id] || '';
+                            const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                            const textVal = col.type === 'photo' ? '' : val;
+
+                            if (photoVal && textVal) {
+                                return `
+                                    <div class="bg-slate-50/70 px-3 py-2 rounded-xl sm:col-span-2 flex items-center justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                ${escapeHtml(col.name)}
+                                            </span>
+                                            <span class="text-sm font-semibold text-slate-800 break-words">
+                                                ${escapeHtml(textVal)}
+                                            </span>
+                                        </div>
+                                        <img src="${photoVal}" alt="Photo" class="w-16 h-16 object-cover rounded-xl border border-slate-200 shrink-0">
+                                    </div>
+                                `;
+                            }
+                            if (photoVal) {
+                                return `
+                                    <div class="bg-slate-50/70 px-3 py-2 rounded-xl sm:col-span-2">
+                                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                                            ${escapeHtml(col.name)}
+                                        </span>
+                                        <img src="${photoVal}" alt="Photo" class="w-24 h-24 object-cover rounded-xl border border-slate-200 shadow-xs">
+                                    </div>
+                                `;
+                            }
+                            return `
+                                <div class="bg-slate-50/70 px-3 py-2 rounded-xl">
+                                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                        ${escapeHtml(col.name)}
+                                    </span>
+                                    <span class="text-sm font-semibold text-slate-800 break-words">
+                                        ${escapeHtml(textVal || '-')}
+                                    </span>
+                                </div>
+                            `;
+                        }).join('')}
                     </div>
                 </div>
             `).join('');
@@ -957,6 +1013,55 @@
         // ==========================================
         // FORM ENTRY MODAL (ADD / EDIT ROW)
         // ==========================================
+        function handlePhotoUpload(inputEl, colId) {
+            const file = inputEl.files && inputEl.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const img = new Image();
+                img.onload = function () {
+                    // Resize & compress to keep LocalStorage fast and Excel/PDF crisp
+                    const canvas = document.createElement('canvas');
+                    const maxDim = 320;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > h) {
+                        if (w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+                    } else {
+                        if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+                    const hiddenInput = document.getElementById('photo-val-' + colId);
+                    const previewBox = document.getElementById('photo-preview-box-' + colId);
+                    const previewImg = document.getElementById('photo-preview-' + colId);
+
+                    if (hiddenInput) hiddenInput.value = compressedDataUrl;
+                    if (previewImg) previewImg.src = compressedDataUrl;
+                    if (previewBox) previewBox.classList.remove('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearPhotoField(colId) {
+            const hiddenInput = document.getElementById('photo-val-' + colId);
+            const previewBox = document.getElementById('photo-preview-box-' + colId);
+            const previewImg = document.getElementById('photo-preview-' + colId);
+            const fileInput = document.getElementById('photo-file-' + colId);
+
+            if (hiddenInput) hiddenInput.value = '';
+            if (fileInput) fileInput.value = '';
+            if (previewImg) previewImg.src = '';
+            if (previewBox) previewBox.classList.add('hidden');
+        }
+
         function openEntryModal(rowId = null) {
             const file = getActiveFile();
             if (!file) return;
@@ -974,24 +1079,84 @@
             
             const form = document.getElementById('dynamic-entry-form');
             form.innerHTML = file.columns.map(col => {
-                const val = existingRow ? (existingRow[col.id] || '') : '';
                 const inputType = col.type || 'text';
+                const rawVal = existingRow ? (existingRow[col.id] || '') : '';
+                const textVal = inputType === 'photo' ? '' : rawVal;
+                const photoVal = existingRow ? (existingRow[col.id + '_photo'] || (inputType === 'photo' ? rawVal : '')) : '';
+
+                if (inputType === 'photo') {
+                    return `
+                        <div class="bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5">${escapeHtml(col.name)}</label>
+                            <input type="hidden" name="${col.id}_photo" id="photo-val-${col.id}" value="${escapeHtml(photoVal)}">
+                            <div class="flex items-center gap-2.5">
+                                <label for="photo-file-${col.id}" class="btn-press flex-1 flex items-center justify-center gap-2 py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold cursor-pointer transition">
+                                    <i data-lucide="camera" class="w-4 h-4"></i>
+                                    <span>Upload / Capture Photo</span>
+                                </label>
+                                <input type="file" id="photo-file-${col.id}" accept="image/*" onchange="handlePhotoUpload(this, '${col.id}')" class="hidden">
+                            </div>
+                            <div id="photo-preview-box-${col.id}" class="${photoVal ? '' : 'hidden'} mt-2.5 flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200">
+                                <div class="flex items-center gap-2.5">
+                                    <img id="photo-preview-${col.id}" src="${photoVal}" alt="Preview" class="w-12 h-12 object-cover rounded-lg border border-slate-200">
+                                    <span class="text-xs font-medium text-emerald-700">Photo attached</span>
+                                </div>
+                                <button type="button" onclick="clearPhotoField('${col.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-bold" title="Remove Photo">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                // Every column gets BOTH its input field AND a built-in Photo Upload button
                 return `
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(col.name)}</label>
-                        <input 
-                            type="${inputType}" 
-                            name="${col.id}" 
-                            value="${escapeHtml(val)}"
-                            placeholder="Enter ${escapeHtml(col.name)}..."
-                            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-                        >
+                    <div class="bg-slate-50/70 p-3 rounded-xl border border-slate-200/80">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-xs font-bold text-slate-700">${escapeHtml(col.name)}</label>
+                            <span class="text-[10px] text-slate-400 font-medium">Optional Photo</span>
+                        </div>
+                        <input type="hidden" name="${col.id}_photo" id="photo-val-${col.id}" value="${escapeHtml(photoVal)}">
+                        <div class="flex items-center gap-2">
+                            <input 
+                                type="${inputType}" 
+                                name="${col.id}" 
+                                value="${escapeHtml(textVal)}"
+                                placeholder="Enter ${escapeHtml(col.name)}..."
+                                class="flex-1 min-w-0 bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                            >
+                            <label 
+                                for="photo-file-${col.id}" 
+                                title="Upload Photo for ${escapeHtml(col.name)}"
+                                class="btn-press shrink-0 flex items-center gap-1.5 px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold cursor-pointer transition"
+                            >
+                                <i data-lucide="camera" class="w-4 h-4"></i>
+                                <span>Photo</span>
+                            </label>
+                            <input 
+                                type="file" 
+                                id="photo-file-${col.id}"
+                                accept="image/*" 
+                                onchange="handlePhotoUpload(this, '${col.id}')"
+                                class="hidden"
+                            >
+                        </div>
+                        <div id="photo-preview-box-${col.id}" class="${photoVal ? '' : 'hidden'} mt-2 flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200">
+                            <div class="flex items-center gap-2.5">
+                                <img id="photo-preview-${col.id}" src="${photoVal}" alt="Preview" class="w-11 h-11 object-cover rounded-lg border border-slate-200">
+                                <span class="text-xs font-medium text-emerald-700">Photo attached</span>
+                            </div>
+                            <button type="button" onclick="clearPhotoField('${col.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-bold" title="Remove Photo">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
                 `;
             }).join('');
 
             openModal('entry-modal');
-            const firstInput = form.querySelector('input');
+            lucide.createIcons();
+            const firstInput = form.querySelector('input:not([type="hidden"]):not([type="file"])');
             if (firstInput) setTimeout(() => firstInput.focus(), 100);
         }
 
@@ -1009,12 +1174,14 @@
             let hasAnyValue = false;
             file.columns.forEach(col => {
                 const val = (formData.get(col.id) || '').toString().trim();
-                if (val) hasAnyValue = true;
-                rowObj[col.id] = val;
+                const photoVal = (formData.get(col.id + '_photo') || '').toString().trim();
+                if (val || photoVal) hasAnyValue = true;
+                rowObj[col.id] = col.type === 'photo' ? photoVal : val;
+                rowObj[col.id + '_photo'] = photoVal;
             });
 
             if (!hasAnyValue) {
-                showToast('Please fill at least one field');
+                showToast('Please fill at least one field or upload a photo');
                 return;
             }
 
@@ -1086,6 +1253,7 @@
                         <option value="number" ${col.type === 'number' ? 'selected' : ''}>Number</option>
                         <option value="tel" ${col.type === 'tel' ? 'selected' : ''}>Phone</option>
                         <option value="date" ${col.type === 'date' ? 'selected' : ''}>Date</option>
+                        <option value="photo" ${col.type === 'photo' ? 'selected' : ''}>Photo</option>
                     </select>
                     <button 
                         type="button" 
@@ -1152,7 +1320,7 @@
         // ==========================================
         // EXPORT TO EXCEL (.XLSX) & PDF (.PDF)
         // ==========================================
-        function exportToExcel() {
+        async function exportToExcel() {
             const file = getActiveFile();
             if (!file) return;
 
@@ -1162,31 +1330,87 @@
             }
 
             try {
-                // Build Worksheet Data with Heading at Row 1
-                const wsData = [];
-                wsData.push([file.heading || file.name]); // Title Heading
-                wsData.push([]); // Blank separator row
-                
-                // Column Headers
+                showToast('Generating Excel with photos...');
+                const workbook = new ExcelJS.Workbook();
+                const worksheet = workbook.addWorksheet('Sheet1');
+
+                // Title Heading at Row 1
+                const titleRow = worksheet.addRow([file.heading || file.name]);
+                titleRow.font = { bold: true, size: 14, color: { argb: 'FF047857' } };
+                worksheet.addRow([]); // Blank separator row
+
+                // Column Headers at Row 3
                 const headers = ['Sr. No.', ...file.columns.map(c => c.name)];
-                wsData.push(headers);
+                const headerRow = worksheet.addRow(headers);
+                headerRow.height = 24;
+                headerRow.eachCell((cell) => {
+                    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+                    cell.fill = {
+                        type: 'pattern',
+                        pattern: 'solid',
+                        fgColor: { argb: 'FF047857' }
+                    };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                });
+
+                // Set Column Widths
+                worksheet.getColumn(1).width = 10;
+                file.columns.forEach((col, cIdx) => {
+                    const colHasPhotos = file.rows.some(r => r[col.id + '_photo'] || (col.type === 'photo' && r[col.id]));
+                    worksheet.getColumn(cIdx + 2).width = colHasPhotos ? 24 : 22;
+                });
 
                 // Data Rows
                 file.rows.forEach((row, index) => {
-                    const rowArr = [index + 1];
+                    const rowValues = [index + 1];
+                    let rowHasAnyPhoto = false;
+
                     file.columns.forEach(col => {
                         const val = row[col.id] || '';
-                        rowArr.push(col.type === 'number' && val !== '' && !isNaN(val) ? Number(val) : val);
+                        const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                        const textVal = col.type === 'photo' ? '' : val;
+
+                        if (photoVal) rowHasAnyPhoto = true;
+                        rowValues.push(col.type === 'number' && textVal !== '' && !isNaN(textVal) ? Number(textVal) : textVal);
                     });
-                    wsData.push(rowArr);
+
+                    const excelRow = worksheet.addRow(rowValues);
+                    if (rowHasAnyPhoto) {
+                        excelRow.height = 68;
+                    }
+                    excelRow.alignment = { vertical: 'middle' };
+
+                    // Embed actual images in Excel cells (whether photo-only or text + photo)
+                    file.columns.forEach((col, cIdx) => {
+                        const val = row[col.id] || '';
+                        const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                        const textVal = col.type === 'photo' ? '' : val;
+
+                        if (photoVal && photoVal.startsWith('data:image')) {
+                            const ext = photoVal.includes('image/png') ? 'png' : 'jpeg';
+                            const imageId = workbook.addImage({
+                                base64: photoVal,
+                                extension: ext
+                            });
+                            // Shift image slightly right if cell also has text
+                            const colOffset = textVal ? 1.15 : 0.15;
+                            worksheet.addImage(imageId, {
+                                tl: { col: cIdx + 1 + colOffset, row: excelRow.number - 1 + 0.1 },
+                                ext: { width: 62, height: 62 }
+                            });
+                        }
+                    });
                 });
 
-                const wb = XLSX.utils.book_new();
-                const ws = XLSX.utils.aoa_to_sheet(wsData);
-                XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-
+                const buffer = await workbook.xlsx.writeBuffer();
+                const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
                 const safeFilename = file.name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-                XLSX.writeFile(wb, `${safeFilename}.xlsx`);
+                a.href = url;
+                a.download = `${safeFilename}.xlsx`;
+                a.click();
+                URL.revokeObjectURL(url);
                 showToast('Excel (.xlsx) downloaded!');
             } catch (err) {
                 console.error(err);
@@ -1224,7 +1448,10 @@
                 const head = [['#', ...file.columns.map(c => c.name)]];
                 const body = file.rows.map((row, idx) => [
                     idx + 1,
-                    ...file.columns.map(col => String(row[col.id] || '-'))
+                    ...file.columns.map(col => {
+                        if (col.type === 'photo') return ''; // Drawn via didDrawCell
+                        return String(row[col.id] || '');
+                    })
                 ]);
 
                 doc.autoTable({
@@ -1240,10 +1467,47 @@
                     },
                     bodyStyles: {
                         fontSize: 9,
-                        textColor: [30, 41, 59]
+                        textColor: [30, 41, 59],
+                        valign: 'middle'
                     },
                     alternateRowStyles: {
                         fillColor: [248, 250, 252]
+                    },
+                    didParseCell: function (data) {
+                        if (data.section === 'body' && data.column.index > 0) {
+                            const col = file.columns[data.column.index - 1];
+                            const row = file.rows[data.row.index];
+                            const photoVal = row && col ? (row[col.id + '_photo'] || (col.type === 'photo' ? row[col.id] : '')) : '';
+                            const textVal = col && col.type !== 'photo' && row ? row[col.id] : '';
+
+                            if (photoVal) {
+                                data.cell.styles.minCellHeight = 46;
+                                data.cell.styles.minCellWidth = textVal ? 85 : 46;
+                                if (textVal) {
+                                    data.cell.styles.cellPadding = { top: 4, right: 44, bottom: 4, left: 6 };
+                                }
+                            } else if (!textVal) {
+                                data.cell.text = ['-'];
+                            }
+                        }
+                    },
+                    didDrawCell: function (data) {
+                        if (data.section === 'body' && data.column.index > 0) {
+                            const col = file.columns[data.column.index - 1];
+                            const row = file.rows[data.row.index];
+                            const photoVal = row && col ? (row[col.id + '_photo'] || (col.type === 'photo' ? row[col.id] : '')) : '';
+                            const textVal = col && col.type !== 'photo' && row ? row[col.id] : '';
+
+                            if (photoVal && photoVal.startsWith('data:image')) {
+                                const format = photoVal.includes('image/png') ? 'PNG' : 'JPEG';
+                                const imgSize = 36;
+                                const x = textVal
+                                    ? data.cell.x + data.cell.width - imgSize - 4
+                                    : data.cell.x + (data.cell.width - imgSize) / 2;
+                                const y = data.cell.y + (data.cell.height - imgSize) / 2;
+                                doc.addImage(photoVal, format, x, y, imgSize, imgSize);
+                            }
+                        }
                     },
                     margin: { left: 40, right: 40 }
                 });
