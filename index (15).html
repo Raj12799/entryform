@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#047857">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SheetCraft Pro">
+    <title>SheetCraft Pro - Native Excel & Form Builder</title>
+    
+    <!-- PWA Dynamic Manifest & Launcher Icon (Matches Header Logo + Green Background) -->
+    <link id="pwa-manifest" rel="manifest" href="">
+    <link id="apple-touch-icon" rel="apple-touch-icon" href="">
+    <link id="favicon-icon" rel="icon" type="image/svg+xml" href="">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- SheetJS (XLSX) for real Excel Export -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <!-- jsPDF & AutoTable for real PDF Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #111827;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        input, textarea, select {
+            user-select: auto;
+        }
+        /* Custom Scrollbar for Table */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        /* Smooth Native Android Transitions */
+        .view-section {
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        .hidden-view {
+            display: none !important;
+        }
+        .modal-backdrop {
+            background-color: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(3px);
+            animation: fadeIn 0.2s ease-out;
+        }
+        .modal-card {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        /* Ripple touch effect feel */
+        .btn-press:active {
+            transform: scale(0.96);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col">
+
+    <!-- ==========================================
+         1. HOME SCREEN (FILE LIST & SEARCH + PLUS)
+         ========================================== -->
+    <div id="home-view" class="view-section flex-1 flex flex-col max-w-2xl w-full mx-auto bg-slate-50 shadow-sm min-h-screen">
+        
+        <!-- Native App Top Header -->
+        <header class="bg-emerald-700 text-white px-4 pt-5 pb-4 sticky top-0 z-20 shadow-md">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                        <i data-lucide="file-spreadsheet" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold tracking-tight leading-tight">SheetCraft Pro</h1>
+                        <p class="text-[11px] text-emerald-100 font-medium">Offline Excel & PDF Form Maker</p>
+                    </div>
+                </div>
+                <span id="file-count-badge" class="text-xs bg-emerald-800/80 px-2.5 py-1 rounded-full font-medium border border-emerald-500/30">
+                    0 Files
+                </span>
+            </div>
+
+            <!-- Top Search Bar + Plus (+) Button -->
+            <div class="flex items-center gap-2.5">
+                <div class="relative flex-1">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input 
+                        type="text" 
+                        id="home-search-input"
+                        placeholder="Search saved files..." 
+                        class="w-full bg-white text-slate-800 placeholder-slate-400 text-sm rounded-xl pl-10 pr-8 py-2.5 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                    >
+                    <button id="clear-home-search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                
+                <!-- Prominent Plus (+) Button to Create New File -->
+                <button 
+                    onclick="openCreateFileModal()" 
+                    title="Create New Sheet"
+                    class="btn-press bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold w-11 h-11 rounded-xl flex items-center justify-center shadow-md shrink-0 transition"
+                >
+                    <i data-lucide="plus" class="w-6 h-6 stroke-[2.5]"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Saved Files List Area -->
+        <main class="flex-1 p-4 space-y-3 overflow-y-auto pb-20">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Your Sheets & Forms</h2>
+                <span class="text-[11px] text-slate-400">Auto-saved locally</span>
+            </div>
+
+            <!-- Dynamic File Cards Container -->
+            <div id="files-list-container" class="space-y-2.5">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="home-empty-state" class="hidden flex-col items-center justify-center text-center py-16 px-6">
+                <div class="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mb-4">
+                    <i data-lucide="folder-plus" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-800 mb-1">No Sheets Created Yet</h3>
+                <p class="text-xs text-slate-500 max-w-xs mb-5 leading-relaxed">
+                    Tap the <span class="font-bold text-slate-700">+</span> button above to give your form a name and set up your custom Excel columns.
+                </p>
+                <button onclick="openCreateFileModal()" class="btn-press bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-sm flex items-center gap-2">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Create First Form
+                </button>
+            </div>
+        </main>
+    </div>
+
+
+    <!-- ==========================================
+         2. WORKSPACE SCREEN (INSIDE A FILE)
+         ========================================== -->
+    <div id="workspace-view" class="view-section hidden-view flex-1 flex flex-col max-w-4xl w-full mx-auto bg-white shadow-sm min-h-screen">
+        
+        <!-- Top App Bar -->
+        <header class="bg-emerald-700 text-white px-3 pt-3.5 pb-3 sticky top-0 z-20 shadow-md">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button onclick="goBackHome()" class="btn-press p-2 rounded-xl hover:bg-white/10 transition shrink-0">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    </button>
+                    <div class="min-w-0">
+                        <h1 id="ws-file-title" class="text-base font-bold truncate">Form Name</h1>
+                        <p id="ws-file-subtitle" class="text-[11px] text-emerald-100 truncate">0 Rows • 0 Columns</p>
+                    </div>
+                </div>
+
+                <!-- Export Excel & PDF Buttons -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="exportToExcel()" class="btn-press bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-bold px-2.5 py-2 rounded-xl shadow-sm flex items-center gap-1.5 transition">
+                        <i data-lucide="sheet" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <span>Excel</span>
+                    </button>
+                    <button onclick="exportToPDF()" class="btn-press bg-rose-600 text-white hover:bg-rose-500 text-xs font-bold px-2.5 py-2 rounded-xl shadow-sm flex items-center gap-1.5 transition">
+                        <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                        <span>PDF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search Bar WITH Embedded Input Icon & Settings Icon (As Requested) -->
+            <div class="relative flex items-center bg-white rounded-xl shadow-sm px-2.5 py-1">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0 mr-2"></i>
+                <input 
+                    type="text" 
+                    id="ws-search-input"
+                    placeholder="Search data in sheet..." 
+                    class="w-full bg-transparent text-slate-800 placeholder-slate-400 text-sm py-1.5 focus:outline-none"
+                >
+                
+                <!-- Embedded Action Icons Inside Search Bar Container -->
+                <div class="flex items-center gap-1 pl-1.5 border-l border-slate-200 shrink-0">
+                    <!-- Add Entry / Form Input Icon -->
+                    <button 
+                        onclick="openEntryModal()" 
+                        title="Add Data Entry (Form)"
+                        class="btn-press flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition"
+                    >
+                        <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Input</span>
+                    </button>
+                    
+                    <!-- Column & Heading Settings Icon -->
+                    <button 
+                        onclick="openSettingsModal()" 
+                        title="Column & Heading Settings"
+                        class="btn-press p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition"
+                    >
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- View Switcher Bar: Excel View vs Stack View -->
+            <div class="flex items-center justify-between mt-3 pt-2 border-t border-emerald-600/60">
+                <div class="bg-emerald-800/70 p-1 rounded-xl flex items-center gap-1 w-full sm:w-auto">
+                    <button 
+                        id="btn-view-excel" 
+                        onclick="switchDataView('excel')" 
+                        class="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-emerald-800 shadow-sm transition"
+                    >
+                        <i data-lucide="table" class="w-3.5 h-3.5"></i>
+                        <span>Excel View</span>
+                    </button>
+                    <button 
+                        id="btn-view-stack" 
+                        onclick="switchDataView('stack')" 
+                        class="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-100 hover:text-white transition"
+                    >
+                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                        <span>Stack View</span>
+                    </button>
+                </div>
+
+                <button 
+                    onclick="openEntryModal()" 
+                    class="hidden sm:flex btn-press bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold px-3.5 py-2 rounded-xl items-center gap-1.5 shadow-sm"
+                >
+                    <i data-lucide="plus" class="w-4 h-4"></i> Add Row
+                </button>
+            </div>
+        </header>
+
+        <!-- Document Heading Banner (Configurable in Settings) -->
+        <div id="ws-doc-heading-banner" class="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between">
+            <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Sheet / Report Heading</span>
+                <h2 id="ws-report-heading-text" class="text-sm font-bold text-slate-800">Report Title</h2>
+            </div>
+            <button onclick="openSettingsModal()" class="text-xs text-emerald-700 font-semibold hover:underline flex items-center gap-1">
+                <i data-lucide="edit-3" class="w-3 h-3"></i> Edit Columns
+            </button>
+        </div>
+
+        <!-- Main Workspace Content -->
+        <main class="flex-1 overflow-auto bg-slate-50 relative pb-24">
+            
+            <!-- A. EXCEL GRID VIEW -->
+            <div id="excel-view-container" class="w-full overflow-x-auto bg-white border-b border-slate-200">
+                <table class="w-full text-left border-collapse">
+                    <thead id="excel-table-head" class="bg-slate-100 text-slate-700 text-xs uppercase font-bold sticky top-0 z-10 border-b border-slate-300">
+                        <!-- Dynamic Columns -->
+                    </thead>
+                    <tbody id="excel-table-body" class="divide-y divide-slate-200 text-sm text-slate-700">
+                        <!-- Dynamic Rows -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- B. STACK CARD VIEW -->
+            <div id="stack-view-container" class="hidden p-4 space-y-3">
+                <!-- Dynamic Stacked Cards -->
+            </div>
+
+            <!-- Empty Data State -->
+            <div id="ws-empty-state" class="hidden flex-col items-center justify-center text-center py-16 px-6">
+                <div class="w-14 h-14 bg-slate-200/70 text-slate-500 rounded-2xl flex items-center justify-center mb-3">
+                    <i data-lucide="clipboard-list" class="w-7 h-7"></i>
+                </div>
+                <h3 class="text-sm font-bold text-slate-800 mb-1">No Entries in This Sheet</h3>
+                <p class="text-xs text-slate-500 max-w-xs mb-4">
+                    Tap the Form Input icon in the search bar or the + button below to add your first entry.
+                </p>
+                <button onclick="openEntryModal()" class="btn-press bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Fill Form Entry
+                </button>
+            </div>
+        </main>
+
+        <!-- Floating Action Button (FAB) for Quick Form Entry on Mobile -->
+        <button 
+            onclick="openEntryModal()" 
+            class="btn-press fixed bottom-5 right-5 sm:hidden bg-emerald-700 hover:bg-emerald-600 text-white w-14 h-14 rounded-2xl shadow-lg flex items-center justify-center z-30"
+            title="Add New Entry"
+        >
+            <i data-lucide="plus" class="w-7 h-7"></i>
+        </button>
+    </div>
+
+
+    <!-- ==========================================
+         MODALS (CREATE FILE, FORM ENTRY, SETTINGS)
+         ========================================== -->
+
+    <!-- 1. CREATE NEW FILE MODAL -->
+    <div id="create-file-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="modal-card bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <div class="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                        <i data-lucide="file-plus" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-800">Create New Form / Excel</h3>
+                </div>
+                <button onclick="closeModal('create-file-modal')" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="py-4 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">File / Form Name *</label>
+                    <input 
+                        type="text" 
+                        id="new-file-name" 
+                        placeholder="e.g., Customer List, Daily Expense, Stock..." 
+                        class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Report / Document Heading</label>
+                    <input 
+                        type="text" 
+                        id="new-file-heading" 
+                        placeholder="e.g., Monthly Sales Report 2026" 
+                        class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                    >
+                    <p class="text-[11px] text-slate-400 mt-1">Appears at the top of your Excel & PDF exports.</p>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="closeModal('create-file-modal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">
+                    Cancel
+                </button>
+                <button onclick="createNewFile()" class="btn-press flex-1 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-600 shadow-sm">
+                    Create & Open
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 2. DYNAMIC FORM ENTRY MODAL (ADD / EDIT ROW) -->
+    <div id="entry-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="modal-card bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2">
+                    <div class="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                        <i data-lucide="edit" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 id="entry-modal-title" class="text-base font-bold text-slate-800">Add New Entry</h3>
+                        <p class="text-[11px] text-slate-400">Fill fields below to add row to Excel</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('entry-modal')" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Dynamic Form Fields Generated from Columns -->
+            <form id="dynamic-entry-form" onsubmit="saveFormEntry(event)" class="py-4 space-y-3.5 overflow-y-auto flex-1 pr-1">
+                <!-- Inputs injected here -->
+            </form>
+
+            <div class="flex gap-2.5 pt-3 border-t border-slate-100 shrink-0">
+                <button type="button" onclick="closeModal('entry-modal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">
+                    Cancel
+                </button>
+                <button type="submit" form="dynamic-entry-form" class="btn-press flex-1 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-600 shadow-sm">
+                    Save Entry
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 3. SETTINGS MODAL (HEADING & COLUMN MANAGER) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="modal-card bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl max-h-[92vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center gap-2">
+                    <div class="p-2 bg-slate-100 text-slate-700 rounded-xl">
+                        <i data-lucide="settings" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">Sheet & Column Settings</h3>
+                        <p class="text-[11px] text-slate-400">Configure headings & Excel columns</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('settings-modal')" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="py-4 space-y-4 overflow-y-auto flex-1 pr-1">
+                <!-- File Name & Main Heading -->
+                <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">File Name</label>
+                        <input type="text" id="settings-file-name" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Sheet / PDF Heading Title</label>
+                        <input type="text" id="settings-doc-heading" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-600">
+                    </div>
+                </div>
+
+                <!-- Column Headings Section -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Excel Columns & Headings</label>
+                        <button type="button" onclick="addColumnFieldInSettings()" class="btn-press text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Column
+                        </button>
+                    </div>
+                    
+                    <div id="settings-columns-list" class="space-y-2">
+                        <!-- Dynamic Column Editors -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5 pt-3 border-t border-slate-100 shrink-0">
+                <button onclick="closeModal('settings-modal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">
+                    Cancel
+                </button>
+                <button onclick="saveSheetSettings()" class="btn-press flex-1 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-600 shadow-sm">
+                    Apply Changes
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 4. CUSTOM CONFIRMATION MODAL (No browser confirm/alert) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+        <div class="modal-card bg-white w-full max-w-xs rounded-2xl p-5 shadow-2xl text-center">
+            <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-bold text-slate-800 mb-1">Delete Item?</h3>
+            <p id="confirm-message" class="text-xs text-slate-500 mb-5">This action cannot be undone.</p>
+            <div class="flex gap-2">
+                <button onclick="closeModal('confirm-modal')" class="flex-1 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold">
+                    Cancel
+                </button>
+                <button id="confirm-yes-btn" class="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg z-50 opacity-0 pointer-events-none transition-opacity duration-200 flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-msg">Saved!</span>
+    </div>
+
+
+    <!-- ==========================================
+         APPLICATION LOGIC (LOCAL STORAGE + EXPORT)
+         ========================================== -->
+    <script>
+        // ==========================================
+        // PWA LAUNCHER ICON & MANIFEST SETUP
+        // ==========================================
+        (function setupPWA() {
+            // Exact header spreadsheet icon on #047857 emerald green background
+            const launcherSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+                <rect width="512" height="512" rx="112" fill="#047857"/>
+                <g transform="translate(116, 116) scale(11.666)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                    <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+                    <path d="M8 13h2"/>
+                    <path d="M14 13h2"/>
+                    <path d="M8 17h2"/>
+                    <path d="M14 17h2"/>
+                </g>
+            </svg>`;
+
+            const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(launcherSvg);
+            document.getElementById('favicon-icon').href = svgUrl;
+
+            // Render crisp PNG via Canvas for Android/iOS launcher compatibility
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, 512, 512);
+                const pngDataUrl = canvas.toDataURL('image/png');
+
+                document.getElementById('apple-touch-icon').href = pngDataUrl;
+
+                const manifest = {
+                    name: 'SheetCraft Pro',
+                    short_name: 'SheetCraft',
+                    description: 'Offline Excel & PDF Form Maker',
+                    start_url: window.location.href,
+                    display: 'standalone',
+                    background_color: '#047857',
+                    theme_color: '#047857',
+                    orientation: 'portrait',
+                    icons: [
+                        {
+                            src: pngDataUrl,
+                            sizes: '192x192',
+                            type: 'image/png',
+                            purpose: 'any maskable'
+                        },
+                        {
+                            src: pngDataUrl,
+                            sizes: '512x512',
+                            type: 'image/png',
+                            purpose: 'any maskable'
+                        }
+                    ]
+                };
+
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+            };
+            img.src = svgUrl;
+
+            // Register lightweight Service Worker for offline PWA installability
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                const swCode = `
+                    self.addEventListener('install', (e) => self.skipWaiting());
+                    self.addEventListener('activate', (e) => self.clients.claim());
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+            }
+        })();
+
+        // Storage Key
+        const STORAGE_KEY = 'sheetcraft_pro_files_v1';
+
+        // App State
+        let files = [];
+        let activeFileId = null;
+        let currentDataView = 'excel'; // 'excel' or 'stack'
+        let editingRowId = null;
+        let tempColumns = [];
+
+        // Initialize App on Load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromLocalStorage();
+            renderHomeFilesList();
+            setupEventListeners();
+            lucide.createIcons();
+        });
+
+        // Load Data from LocalStorage (Persists across refresh)
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    files = JSON.parse(raw);
+                } else {
+                    // Create a helpful sample template on very first launch so user sees how it works
+                    files = [
+                        {
+                            id: 'file_' + Date.now(),
+                            name: 'Customer Records (Sample)',
+                            heading: 'Monthly Client & Billing Register',
+                            updatedAt: new Date().toISOString(),
+                            columns: [
+                                { id: 'col_1', name: 'Full Name', type: 'text' },
+                                { id: 'col_2', name: 'Mobile No', type: 'tel' },
+                                { id: 'col_3', name: 'Amount (₹)', type: 'number' },
+                                { id: 'col_4', name: 'Date', type: 'date' }
+                            ],
+                            rows: [
+                                {
+                                    id: 'row_1',
+                                    col_1: 'Rahul Sharma',
+                                    col_2: '9876543210',
+                                    col_3: '2500',
+                                    col_4: new Date().toISOString().split('T')[0]
+                                }
+                            ]
+                        }
+                    ];
+                    saveToLocalStorage();
+                }
+            } catch (err) {
+                console.error('Storage error:', err);
+                files = [];
+            }
+        }
+
+        // Save Data to LocalStorage
+        function saveToLocalStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(files));
+            } catch (err) {
+                showToast('Storage full! Could not save locally.');
+            }
+        }
+
+        // Event Listeners for Live Search
+        function setupEventListeners() {
+            // Home Search
+            const homeSearch = document.getElementById('home-search-input');
+            const clearHomeBtn = document.getElementById('clear-home-search');
+            
+            homeSearch.addEventListener('input', (e) => {
+                const q = e.target.value.trim();
+                clearHomeBtn.classList.toggle('hidden', q.length === 0);
+                renderHomeFilesList(q);
+            });
+
+            clearHomeBtn.addEventListener('click', () => {
+                homeSearch.value = '';
+                clearHomeBtn.classList.add('hidden');
+                renderHomeFilesList('');
+            });
+
+            // Workspace Search
+            const wsSearch = document.getElementById('ws-search-input');
+            wsSearch.addEventListener('input', (e) => {
+                renderWorkspaceData(e.target.value.trim());
+            });
+        }
+
+        // ==========================================
+        // HOME SCREEN FUNCTIONS
+        // ==========================================
+        function renderHomeFilesList(searchQuery = '') {
+            const container = document.getElementById('files-list-container');
+            const emptyState = document.getElementById('home-empty-state');
+            const badge = document.getElementById('file-count-badge');
+
+            const filtered = files.filter(f => 
+                f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (f.heading && f.heading.toLowerCase().includes(searchQuery.toLowerCase()))
+            );
+
+            badge.textContent = `${files.length} ${files.length === 1 ? 'File' : 'Files'}`;
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+                lucide.createIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            emptyState.classList.remove('flex');
+
+            container.innerHTML = filtered.map(file => {
+                const dateStr = new Date(file.updatedAt).toLocaleDateString('en-IN', {
+                    day: 'numeric', month: 'short', year: 'numeric'
+                });
+                return `
+                    <div onclick="openFileWorkspace('${file.id}')" class="btn-press bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-sm hover:border-emerald-400 transition cursor-pointer flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
+                                <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-slate-800 truncate">${escapeHtml(file.name)}</h3>
+                                <p class="text-xs text-slate-500 truncate">${escapeHtml(file.heading || 'No Heading')}</p>
+                                <div class="flex items-center gap-2 mt-1 text-[11px] text-slate-400 font-medium">
+                                    <span>${file.rows.length} rows</span>
+                                    <span>•</span>
+                                    <span>${file.columns.length} cols</span>
+                                    <span>•</span>
+                                    <span>${dateStr}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button 
+                            onclick="event.stopPropagation(); confirmDeleteFile('${file.id}', '${escapeHtml(file.name)}')" 
+                            class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition shrink-0"
+                            title="Delete File"
+                        >
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function openCreateFileModal() {
+            document.getElementById('new-file-name').value = '';
+            document.getElementById('new-file-heading').value = '';
+            openModal('create-file-modal');
+            setTimeout(() => document.getElementById('new-file-name').focus(), 100);
+        }
+
+        function createNewFile() {
+            const nameInput = document.getElementById('new-file-name');
+            const headingInput = document.getElementById('new-file-heading');
+            
+            const name = nameInput.value.trim();
+            if (!name) {
+                nameInput.focus();
+                showToast('Please enter a file/form name');
+                return;
+            }
+
+            const heading = headingInput.value.trim() || name;
+
+            const newFile = {
+                id: 'file_' + Date.now(),
+                name: name,
+                heading: heading,
+                updatedAt: new Date().toISOString(),
+                columns: [
+                    { id: 'col_' + (Date.now() + 1), name: 'Name / Item', type: 'text' },
+                    { id: 'col_' + (Date.now() + 2), name: 'Details', type: 'text' },
+                    { id: 'col_' + (Date.now() + 3), name: 'Amount / Value', type: 'number' }
+                ],
+                rows: []
+            };
+
+            files.unshift(newFile);
+            saveToLocalStorage();
+            closeModal('create-file-modal');
+            renderHomeFilesList();
+            openFileWorkspace(newFile.id);
+            showToast('Form created! Customize columns in Settings.');
+        }
+
+        function confirmDeleteFile(fileId, fileName) {
+            document.getElementById('confirm-title').textContent = `Delete "${fileName}"?`;
+            document.getElementById('confirm-message').textContent = 'All rows and columns in this sheet will be permanently deleted.';
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = () => {
+                files = files.filter(f => f.id !== fileId);
+                saveToLocalStorage();
+                renderHomeFilesList(document.getElementById('home-search-input').value.trim());
+                closeModal('confirm-modal');
+                showToast('File deleted');
+            };
+            openModal('confirm-modal');
+        }
+
+        // ==========================================
+        // WORKSPACE SCREEN FUNCTIONS
+        // ==========================================
+        function getActiveFile() {
+            return files.find(f => f.id === activeFileId);
+        }
+
+        function openFileWorkspace(fileId) {
+            activeFileId = fileId;
+            const file = getActiveFile();
+            if (!file) return;
+
+            document.getElementById('ws-search-input').value = '';
+            updateWorkspaceHeader();
+            renderWorkspaceData();
+
+            document.getElementById('home-view').classList.add('hidden-view');
+            document.getElementById('workspace-view').classList.remove('hidden-view');
+            window.scrollTo(0, 0);
+        }
+
+        function goBackHome() {
+            activeFileId = null;
+            document.getElementById('workspace-view').classList.add('hidden-view');
+            document.getElementById('home-view').classList.remove('hidden-view');
+            renderHomeFilesList(document.getElementById('home-search-input').value.trim());
+        }
+
+        function updateWorkspaceHeader() {
+            const file = getActiveFile();
+            if (!file) return;
+            document.getElementById('ws-file-title').textContent = file.name;
+            document.getElementById('ws-file-subtitle').textContent = `${file.rows.length} Rows • ${file.columns.length} Columns`;
+            document.getElementById('ws-report-heading-text').textContent = file.heading || file.name;
+        }
+
+        function switchDataView(viewType) {
+            currentDataView = viewType;
+            const btnExcel = document.getElementById('btn-view-excel');
+            const btnStack = document.getElementById('btn-view-stack');
+            const excelContainer = document.getElementById('excel-view-container');
+            const stackContainer = document.getElementById('stack-view-container');
+
+            if (viewType === 'excel') {
+                btnExcel.className = 'flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-emerald-800 shadow-sm transition';
+                btnStack.className = 'flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-100 hover:text-white transition';
+                excelContainer.classList.remove('hidden');
+                stackContainer.classList.add('hidden');
+            } else {
+                btnStack.className = 'flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-emerald-800 shadow-sm transition';
+                btnExcel.className = 'flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-100 hover:text-white transition';
+                stackContainer.classList.remove('hidden');
+                excelContainer.classList.add('hidden');
+            }
+            renderWorkspaceData(document.getElementById('ws-search-input').value.trim());
+        }
+
+        function renderWorkspaceData(searchQuery = '') {
+            const file = getActiveFile();
+            if (!file) return;
+
+            updateWorkspaceHeader();
+
+            // Filter rows based on search query across all columns
+            const filteredRows = file.rows.filter(row => {
+                if (!searchQuery) return true;
+                const q = searchQuery.toLowerCase();
+                return file.columns.some(col => {
+                    const val = String(row[col.id] || '').toLowerCase();
+                    return val.includes(q);
+                });
+            });
+
+            const emptyState = document.getElementById('ws-empty-state');
+            const excelContainer = document.getElementById('excel-view-container');
+            const stackContainer = document.getElementById('stack-view-container');
+
+            if (filteredRows.length === 0) {
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+                excelContainer.classList.add('hidden');
+                stackContainer.classList.add('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            emptyState.classList.remove('flex');
+
+            if (currentDataView === 'excel') {
+                excelContainer.classList.remove('hidden');
+                stackContainer.classList.add('hidden');
+                renderExcelTable(file, filteredRows);
+            } else {
+                stackContainer.classList.remove('hidden');
+                excelContainer.classList.add('hidden');
+                renderStackCards(file, filteredRows);
+            }
+
+            lucide.createIcons();
+        }
+
+        // Render Excel Table View
+        function renderExcelTable(file, rows) {
+            const thead = document.getElementById('excel-table-head');
+            const tbody = document.getElementById('excel-table-body');
+
+            // Table Header
+            thead.innerHTML = `
+                <tr>
+                    <th class="py-2.5 px-3 border-r border-slate-200 w-10 text-center text-slate-400">#</th>
+                    ${file.columns.map(col => `
+                        <th class="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap font-bold text-slate-700">
+                            ${escapeHtml(col.name)}
+                        </th>
+                    `).join('')}
+                    <th class="py-2.5 px-3 text-center w-20">Action</th>
+                </tr>
+            `;
+
+            // Table Rows
+            tbody.innerHTML = rows.map((row, idx) => `
+                <tr class="hover:bg-emerald-50/40 transition">
+                    <td class="py-2.5 px-3 border-r border-slate-200 text-center text-xs font-medium text-slate-400 bg-slate-50/60">
+                        ${idx + 1}
+                    </td>
+                    ${file.columns.map(col => `
+                        <td class="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap">
+                            ${escapeHtml(row[col.id] || '-')}
+                        </td>
+                    `).join('')}
+                    <td class="py-2 px-2 text-center whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                            <button onclick="openEntryModal('${row.id}')" class="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg" title="Edit">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="deleteRow('${row.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg" title="Delete">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Render Stack View (Mobile-Friendly Card Layout)
+        function renderStackCards(file, rows) {
+            const container = document.getElementById('stack-view-container');
+            container.innerHTML = rows.map((row, idx) => `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                        <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                            Entry #${idx + 1}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            <button onclick="openEntryModal('${row.id}')" class="p-1.5 text-slate-500 hover:text-emerald-700 bg-slate-50 rounded-lg">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="deleteRow('${row.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 bg-slate-50 rounded-lg">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        ${file.columns.map(col => `
+                            <div class="bg-slate-50/70 px-3 py-2 rounded-xl">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    ${escapeHtml(col.name)}
+                                </span>
+                                <span class="text-sm font-semibold text-slate-800 break-words">
+                                    ${escapeHtml(row[col.id] || '-')}
+                                </span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // FORM ENTRY MODAL (ADD / EDIT ROW)
+        // ==========================================
+        function openEntryModal(rowId = null) {
+            const file = getActiveFile();
+            if (!file) return;
+
+            if (file.columns.length === 0) {
+                showToast('Please add at least one column in Settings first!');
+                openSettingsModal();
+                return;
+            }
+
+            editingRowId = rowId;
+            const existingRow = rowId ? file.rows.find(r => r.id === rowId) : null;
+
+            document.getElementById('entry-modal-title').textContent = rowId ? 'Edit Row Entry' : 'Add Form Entry';
+            
+            const form = document.getElementById('dynamic-entry-form');
+            form.innerHTML = file.columns.map(col => {
+                const val = existingRow ? (existingRow[col.id] || '') : '';
+                const inputType = col.type || 'text';
+                return `
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(col.name)}</label>
+                        <input 
+                            type="${inputType}" 
+                            name="${col.id}" 
+                            value="${escapeHtml(val)}"
+                            placeholder="Enter ${escapeHtml(col.name)}..."
+                            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                        >
+                    </div>
+                `;
+            }).join('');
+
+            openModal('entry-modal');
+            const firstInput = form.querySelector('input');
+            if (firstInput) setTimeout(() => firstInput.focus(), 100);
+        }
+
+        function saveFormEntry(e) {
+            e.preventDefault();
+            const file = getActiveFile();
+            if (!file) return;
+
+            const form = document.getElementById('dynamic-entry-form');
+            const formData = new FormData(form);
+            const rowObj = {
+                id: editingRowId || ('row_' + Date.now())
+            };
+
+            let hasAnyValue = false;
+            file.columns.forEach(col => {
+                const val = (formData.get(col.id) || '').toString().trim();
+                if (val) hasAnyValue = true;
+                rowObj[col.id] = val;
+            });
+
+            if (!hasAnyValue) {
+                showToast('Please fill at least one field');
+                return;
+            }
+
+            if (editingRowId) {
+                const index = file.rows.findIndex(r => r.id === editingRowId);
+                if (index !== -1) file.rows[index] = rowObj;
+                showToast('Entry updated!');
+            } else {
+                file.rows.push(rowObj);
+                showToast('Row added to sheet!');
+            }
+
+            file.updatedAt = new Date().toISOString();
+            saveToLocalStorage();
+            closeModal('entry-modal');
+            renderWorkspaceData(document.getElementById('ws-search-input').value.trim());
+        }
+
+        function deleteRow(rowId) {
+            const file = getActiveFile();
+            if (!file) return;
+
+            document.getElementById('confirm-title').textContent = 'Delete this row?';
+            document.getElementById('confirm-message').textContent = 'This entry will be removed from your Excel sheet.';
+            document.getElementById('confirm-yes-btn').onclick = () => {
+                file.rows = file.rows.filter(r => r.id !== rowId);
+                file.updatedAt = new Date().toISOString();
+                saveToLocalStorage();
+                renderWorkspaceData(document.getElementById('ws-search-input').value.trim());
+                closeModal('confirm-modal');
+                showToast('Row deleted');
+            };
+            openModal('confirm-modal');
+        }
+
+        // ==========================================
+        // SETTINGS MODAL (COLUMNS & HEADINGS)
+        // ==========================================
+        function openSettingsModal() {
+            const file = getActiveFile();
+            if (!file) return;
+
+            document.getElementById('settings-file-name').value = file.name;
+            document.getElementById('settings-doc-heading').value = file.heading || '';
+            
+            // Deep copy columns for editing
+            tempColumns = JSON.parse(JSON.stringify(file.columns));
+            renderSettingsColumns();
+            openModal('settings-modal');
+        }
+
+        function renderSettingsColumns() {
+            const container = document.getElementById('settings-columns-list');
+            container.innerHTML = tempColumns.map((col, idx) => `
+                <div class="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
+                    <span class="text-xs font-bold text-slate-400 w-5 text-center">${idx + 1}</span>
+                    <input 
+                        type="text" 
+                        value="${escapeHtml(col.name)}" 
+                        onchange="updateTempColumnName(${idx}, this.value)"
+                        placeholder="Column Heading"
+                        class="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-emerald-600"
+                    >
+                    <select 
+                        onchange="updateTempColumnType(${idx}, this.value)"
+                        class="bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-600 focus:outline-none"
+                    >
+                        <option value="text" ${col.type === 'text' ? 'selected' : ''}>Text</option>
+                        <option value="number" ${col.type === 'number' ? 'selected' : ''}>Number</option>
+                        <option value="tel" ${col.type === 'tel' ? 'selected' : ''}>Phone</option>
+                        <option value="date" ${col.type === 'date' ? 'selected' : ''}>Date</option>
+                    </select>
+                    <button 
+                        type="button" 
+                        onclick="removeTempColumn(${idx})" 
+                        class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                        title="Remove Column"
+                    >
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function addColumnFieldInSettings() {
+            tempColumns.push({
+                id: 'col_' + Date.now() + '_' + Math.floor(Math.random() * 100),
+                name: 'Column ' + (tempColumns.length + 1),
+                type: 'text'
+            });
+            renderSettingsColumns();
+        }
+
+        function updateTempColumnName(idx, val) {
+            tempColumns[idx].name = val.trim() || `Column ${idx + 1}`;
+        }
+
+        function updateTempColumnType(idx, val) {
+            tempColumns[idx].type = val;
+        }
+
+        function removeTempColumn(idx) {
+            if (tempColumns.length <= 1) {
+                showToast('At least 1 column is required!');
+                return;
+            }
+            tempColumns.splice(idx, 1);
+            renderSettingsColumns();
+        }
+
+        function saveSheetSettings() {
+            const file = getActiveFile();
+            if (!file) return;
+
+            const newName = document.getElementById('settings-file-name').value.trim();
+            const newHeading = document.getElementById('settings-doc-heading').value.trim();
+
+            if (!newName) {
+                showToast('File name cannot be empty');
+                return;
+            }
+
+            file.name = newName;
+            file.heading = newHeading || newName;
+            file.columns = tempColumns;
+            file.updatedAt = new Date().toISOString();
+
+            saveToLocalStorage();
+            closeModal('settings-modal');
+            renderWorkspaceData(document.getElementById('ws-search-input').value.trim());
+            showToast('Settings & columns saved!');
+        }
+
+        // ==========================================
+        // EXPORT TO EXCEL (.XLSX) & PDF (.PDF)
+        // ==========================================
+        function exportToExcel() {
+            const file = getActiveFile();
+            if (!file) return;
+
+            if (file.rows.length === 0) {
+                showToast('Add some data rows before exporting!');
+                return;
+            }
+
+            try {
+                // Build Worksheet Data with Heading at Row 1
+                const wsData = [];
+                wsData.push([file.heading || file.name]); // Title Heading
+                wsData.push([]); // Blank separator row
+                
+                // Column Headers
+                const headers = ['Sr. No.', ...file.columns.map(c => c.name)];
+                wsData.push(headers);
+
+                // Data Rows
+                file.rows.forEach((row, index) => {
+                    const rowArr = [index + 1];
+                    file.columns.forEach(col => {
+                        const val = row[col.id] || '';
+                        rowArr.push(col.type === 'number' && val !== '' && !isNaN(val) ? Number(val) : val);
+                    });
+                    wsData.push(rowArr);
+                });
+
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(wsData);
+                XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+
+                const safeFilename = file.name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+                XLSX.writeFile(wb, `${safeFilename}.xlsx`);
+                showToast('Excel (.xlsx) downloaded!');
+            } catch (err) {
+                console.error(err);
+                showToast('Excel export failed. Try again.');
+            }
+        }
+
+        function exportToPDF() {
+            const file = getActiveFile();
+            if (!file) return;
+
+            if (file.rows.length === 0) {
+                showToast('Add some data rows before exporting!');
+                return;
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({
+                    orientation: file.columns.length > 5 ? 'landscape' : 'portrait',
+                    unit: 'pt',
+                    format: 'a4'
+                });
+
+                // Document Title / Heading
+                doc.setFontSize(16);
+                doc.setTextColor(17, 24, 39);
+                doc.text(file.heading || file.name, 40, 42);
+
+                doc.setFontSize(9);
+                doc.setTextColor(100, 116, 139);
+                doc.text(`File: ${file.name}  |  Generated: ${new Date().toLocaleDateString()}`, 40, 58);
+
+                // Table Headers & Body
+                const head = [['#', ...file.columns.map(c => c.name)]];
+                const body = file.rows.map((row, idx) => [
+                    idx + 1,
+                    ...file.columns.map(col => String(row[col.id] || '-'))
+                ]);
+
+                doc.autoTable({
+                    startY: 72,
+                    head: head,
+                    body: body,
+                    theme: 'grid',
+                    headStyles: {
+                        fillColor: [4, 120, 87], // Emerald-700
+                        textColor: 255,
+                        fontStyle: 'bold',
+                        fontSize: 9
+                    },
+                    bodyStyles: {
+                        fontSize: 9,
+                        textColor: [30, 41, 59]
+                    },
+                    alternateRowStyles: {
+                        fillColor: [248, 250, 252]
+                    },
+                    margin: { left: 40, right: 40 }
+                });
+
+                const safeFilename = file.name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+                doc.save(`${safeFilename}.pdf`);
+                showToast('PDF document downloaded!');
+            } catch (err) {
+                console.error(err);
+                showToast('PDF export failed. Try again.');
+            }
+        }
+
+        // ==========================================
+        // UI HELPERS
+        // ==========================================
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2500);
+        }
+
+        function escapeHtml(text) {
+            if (text === null || text === undefined) return '';
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
