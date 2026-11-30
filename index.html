@@ -903,23 +903,27 @@
                     </td>
                     ${file.columns.map(col => {
                         const val = row[col.id] || '';
-                        const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                        const photos = getCellPhotos(row, col);
                         const textVal = col.type === 'photo' ? '' : val;
 
-                        if (photoVal && textVal) {
+                        if (photos.length > 0 && textVal) {
                             return `
                                 <td class="py-2 px-3 border-r border-slate-200 whitespace-nowrap">
                                     <div class="flex items-center gap-2">
-                                        <img src="${photoVal}" alt="Photo" class="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0">
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            ${photos.map(src => `<img src="${src}" alt="Photo" class="w-10 h-10 object-cover rounded-lg border border-slate-200">`).join('')}
+                                        </div>
                                         <span>${escapeHtml(textVal)}</span>
                                     </div>
                                 </td>
                             `;
                         }
-                        if (photoVal) {
+                        if (photos.length > 0) {
                             return `
                                 <td class="py-1.5 px-3 border-r border-slate-200 whitespace-nowrap">
-                                    <img src="${photoVal}" alt="Photo" class="w-11 h-11 object-cover rounded-lg border border-slate-200 shadow-xs">
+                                    <div class="flex items-center gap-1.5">
+                                        ${photos.map(src => `<img src="${src}" alt="Photo" class="w-11 h-11 object-cover rounded-lg border border-slate-200 shadow-xs">`).join('')}
+                                    </div>
                                 </td>
                             `;
                         }
@@ -966,13 +970,13 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                         ${file.columns.map(col => {
                             const val = row[col.id] || '';
-                            const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                            const photos = getCellPhotos(row, col);
                             const textVal = col.type === 'photo' ? '' : val;
 
-                            if (photoVal && textVal) {
+                            if (photos.length > 0 && textVal) {
                                 return `
-                                    <div class="bg-slate-50/70 px-3 py-2 rounded-xl sm:col-span-2 flex items-center justify-between gap-3">
-                                        <div class="min-w-0">
+                                    <div class="bg-slate-50/70 px-3 py-2 rounded-xl sm:col-span-2 space-y-2">
+                                        <div>
                                             <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                                 ${escapeHtml(col.name)}
                                             </span>
@@ -980,17 +984,21 @@
                                                 ${escapeHtml(textVal)}
                                             </span>
                                         </div>
-                                        <img src="${photoVal}" alt="Photo" class="w-16 h-16 object-cover rounded-xl border border-slate-200 shrink-0">
+                                        <div class="flex flex-wrap gap-2">
+                                            ${photos.map(src => `<img src="${src}" alt="Photo" class="w-16 h-16 object-cover rounded-xl border border-slate-200">`).join('')}
+                                        </div>
                                     </div>
                                 `;
                             }
-                            if (photoVal) {
+                            if (photos.length > 0) {
                                 return `
                                     <div class="bg-slate-50/70 px-3 py-2 rounded-xl sm:col-span-2">
                                         <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                                            ${escapeHtml(col.name)}
+                                            ${escapeHtml(col.name)} (${photos.length})
                                         </span>
-                                        <img src="${photoVal}" alt="Photo" class="w-24 h-24 object-cover rounded-xl border border-slate-200 shadow-xs">
+                                        <div class="flex flex-wrap gap-2">
+                                            ${photos.map(src => `<img src="${src}" alt="Photo" class="w-20 h-20 object-cover rounded-xl border border-slate-200 shadow-xs">`).join('')}
+                                        </div>
                                     </div>
                                 `;
                             }
@@ -1010,56 +1018,103 @@
             `).join('');
         }
 
+        // Helper to normalize single or multiple photos into an array (backwards compatible)
+        function getCellPhotos(row, col) {
+            if (!row || !col) return [];
+            const rawPhoto = row[col.id + '_photo'];
+            if (Array.isArray(rawPhoto)) return rawPhoto;
+            if (typeof rawPhoto === 'string' && rawPhoto.startsWith('data:image')) return [rawPhoto];
+            if (col.type === 'photo') {
+                const rawVal = row[col.id];
+                if (Array.isArray(rawVal)) return rawVal;
+                if (typeof rawVal === 'string' && rawVal.startsWith('data:image')) return [rawVal];
+            }
+            return [];
+        }
+
         // ==========================================
         // FORM ENTRY MODAL (ADD / EDIT ROW)
         // ==========================================
+        let formPhotosState = {}; // { colId: [dataUrl1, dataUrl2, ...] }
+
         function handlePhotoUpload(inputEl, colId) {
-            const file = inputEl.files && inputEl.files[0];
-            if (!file) return;
+            const selectedFiles = Array.from(inputEl.files || []);
+            if (selectedFiles.length === 0) return;
 
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                const img = new Image();
-                img.onload = function () {
-                    // Resize & compress to keep LocalStorage fast and Excel/PDF crisp
-                    const canvas = document.createElement('canvas');
-                    const maxDim = 320;
-                    let w = img.width;
-                    let h = img.height;
-                    if (w > h) {
-                        if (w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
-                    } else {
-                        if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
-                    }
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
-                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            if (!formPhotosState[colId]) formPhotosState[colId] = [];
 
-                    const hiddenInput = document.getElementById('photo-val-' + colId);
-                    const previewBox = document.getElementById('photo-preview-box-' + colId);
-                    const previewImg = document.getElementById('photo-preview-' + colId);
+            let processedCount = 0;
+            selectedFiles.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const img = new Image();
+                    img.onload = function () {
+                        // Resize & compress to keep LocalStorage fast and Excel/PDF crisp
+                        const canvas = document.createElement('canvas');
+                        const maxDim = 320;
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > h) {
+                            if (w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+                        } else {
+                            if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
 
-                    if (hiddenInput) hiddenInput.value = compressedDataUrl;
-                    if (previewImg) previewImg.src = compressedDataUrl;
-                    if (previewBox) previewBox.classList.remove('hidden');
+                        formPhotosState[colId].push(compressedDataUrl);
+                        processedCount++;
+                        if (processedCount === selectedFiles.length) {
+                            renderPhotoPreviews(colId);
+                            inputEl.value = '';
+                        }
+                    };
+                    img.src = e.target.result;
                 };
-                img.src = e.target.result;
-            };
-            reader.readAsDataURL(file);
+                reader.readAsDataURL(file);
+            });
         }
 
-        function clearPhotoField(colId) {
-            const hiddenInput = document.getElementById('photo-val-' + colId);
-            const previewBox = document.getElementById('photo-preview-box-' + colId);
-            const previewImg = document.getElementById('photo-preview-' + colId);
-            const fileInput = document.getElementById('photo-file-' + colId);
+        function removeSinglePhoto(colId, photoIdx) {
+            if (!formPhotosState[colId]) return;
+            formPhotosState[colId].splice(photoIdx, 1);
+            renderPhotoPreviews(colId);
+        }
 
-            if (hiddenInput) hiddenInput.value = '';
-            if (fileInput) fileInput.value = '';
-            if (previewImg) previewImg.src = '';
-            if (previewBox) previewBox.classList.add('hidden');
+        function renderPhotoPreviews(colId) {
+            const photos = formPhotosState[colId] || [];
+            const previewBox = document.getElementById('photo-preview-box-' + colId);
+            const countBadge = document.getElementById('photo-count-' + colId);
+
+            if (countBadge) {
+                countBadge.textContent = photos.length > 0 ? `${photos.length} selected` : '';
+            }
+
+            if (!previewBox) return;
+            if (photos.length === 0) {
+                previewBox.classList.add('hidden');
+                previewBox.innerHTML = '';
+                return;
+            }
+
+            previewBox.classList.remove('hidden');
+            previewBox.innerHTML = photos.map((src, idx) => `
+                <div class="relative group shrink-0">
+                    <img src="${src}" alt="Preview ${idx + 1}" class="w-14 h-14 object-cover rounded-xl border border-slate-200 shadow-xs">
+                    <button 
+                        type="button" 
+                        onclick="removeSinglePhoto('${colId}', ${idx})" 
+                        title="Remove Photo"
+                        class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-600 text-white rounded-full flex items-center justify-center shadow-sm hover:bg-rose-700"
+                    >
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                </div>
+            `).join('');
+            lucide.createIcons();
         }
 
         function openEntryModal(rowId = null) {
@@ -1073,6 +1128,7 @@
             }
 
             editingRowId = rowId;
+            formPhotosState = {};
             const existingRow = rowId ? file.rows.find(r => r.id === rowId) : null;
 
             document.getElementById('entry-modal-title').textContent = rowId ? 'Edit Row Entry' : 'Add Form Entry';
@@ -1082,41 +1138,35 @@
                 const inputType = col.type || 'text';
                 const rawVal = existingRow ? (existingRow[col.id] || '') : '';
                 const textVal = inputType === 'photo' ? '' : rawVal;
-                const photoVal = existingRow ? (existingRow[col.id + '_photo'] || (inputType === 'photo' ? rawVal : '')) : '';
+                const initialPhotos = existingRow ? [...getCellPhotos(existingRow, col)] : [];
+                formPhotosState[col.id] = initialPhotos;
 
                 if (inputType === 'photo') {
                     return `
                         <div class="bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
-                            <label class="block text-xs font-bold text-slate-700 mb-1.5">${escapeHtml(col.name)}</label>
-                            <input type="hidden" name="${col.id}_photo" id="photo-val-${col.id}" value="${escapeHtml(photoVal)}">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-xs font-bold text-slate-700">${escapeHtml(col.name)}</label>
+                                <span id="photo-count-${col.id}" class="text-[11px] font-bold text-emerald-700">${initialPhotos.length > 0 ? initialPhotos.length + ' selected' : ''}</span>
+                            </div>
                             <div class="flex items-center gap-2.5">
                                 <label for="photo-file-${col.id}" class="btn-press flex-1 flex items-center justify-center gap-2 py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold cursor-pointer transition">
-                                    <i data-lucide="camera" class="w-4 h-4"></i>
-                                    <span>Upload / Capture Photo</span>
+                                    <i data-lucide="images" class="w-4 h-4"></i>
+                                    <span>Add Multiple Photos</span>
                                 </label>
-                                <input type="file" id="photo-file-${col.id}" accept="image/*" onchange="handlePhotoUpload(this, '${col.id}')" class="hidden">
+                                <input type="file" id="photo-file-${col.id}" accept="image/*" multiple onchange="handlePhotoUpload(this, '${col.id}')" class="hidden">
                             </div>
-                            <div id="photo-preview-box-${col.id}" class="${photoVal ? '' : 'hidden'} mt-2.5 flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200">
-                                <div class="flex items-center gap-2.5">
-                                    <img id="photo-preview-${col.id}" src="${photoVal}" alt="Preview" class="w-12 h-12 object-cover rounded-lg border border-slate-200">
-                                    <span class="text-xs font-medium text-emerald-700">Photo attached</span>
-                                </div>
-                                <button type="button" onclick="clearPhotoField('${col.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-bold" title="Remove Photo">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                </button>
-                            </div>
+                            <div id="photo-preview-box-${col.id}" class="${initialPhotos.length > 0 ? '' : 'hidden'} mt-2.5 flex flex-wrap gap-2 bg-white p-2.5 rounded-xl border border-slate-200"></div>
                         </div>
                     `;
                 }
 
-                // Every column gets BOTH its input field AND a built-in Photo Upload button
+                // Every column gets BOTH its input field AND a built-in Multi-Photo Upload button
                 return `
                     <div class="bg-slate-50/70 p-3 rounded-xl border border-slate-200/80">
                         <div class="flex items-center justify-between mb-1.5">
                             <label class="block text-xs font-bold text-slate-700">${escapeHtml(col.name)}</label>
-                            <span class="text-[10px] text-slate-400 font-medium">Optional Photo</span>
+                            <span id="photo-count-${col.id}" class="text-[10px] text-emerald-700 font-bold">${initialPhotos.length > 0 ? initialPhotos.length + ' photos' : 'Multiple Photos'}</span>
                         </div>
-                        <input type="hidden" name="${col.id}_photo" id="photo-val-${col.id}" value="${escapeHtml(photoVal)}">
                         <div class="flex items-center gap-2">
                             <input 
                                 type="${inputType}" 
@@ -1127,32 +1177,27 @@
                             >
                             <label 
                                 for="photo-file-${col.id}" 
-                                title="Upload Photo for ${escapeHtml(col.name)}"
+                                title="Upload Multiple Photos for ${escapeHtml(col.name)}"
                                 class="btn-press shrink-0 flex items-center gap-1.5 px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold cursor-pointer transition"
                             >
                                 <i data-lucide="camera" class="w-4 h-4"></i>
-                                <span>Photo</span>
+                                <span>+ Photos</span>
                             </label>
                             <input 
                                 type="file" 
                                 id="photo-file-${col.id}"
                                 accept="image/*" 
+                                multiple
                                 onchange="handlePhotoUpload(this, '${col.id}')"
                                 class="hidden"
                             >
                         </div>
-                        <div id="photo-preview-box-${col.id}" class="${photoVal ? '' : 'hidden'} mt-2 flex items-center justify-between bg-white p-2 rounded-xl border border-slate-200">
-                            <div class="flex items-center gap-2.5">
-                                <img id="photo-preview-${col.id}" src="${photoVal}" alt="Preview" class="w-11 h-11 object-cover rounded-lg border border-slate-200">
-                                <span class="text-xs font-medium text-emerald-700">Photo attached</span>
-                            </div>
-                            <button type="button" onclick="clearPhotoField('${col.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-bold" title="Remove Photo">
-                                <i data-lucide="x" class="w-4 h-4"></i>
-                            </button>
-                        </div>
+                        <div id="photo-preview-box-${col.id}" class="${initialPhotos.length > 0 ? '' : 'hidden'} mt-2.5 flex flex-wrap gap-2 bg-white p-2.5 rounded-xl border border-slate-200"></div>
                     </div>
                 `;
             }).join('');
+
+            file.columns.forEach(col => renderPhotoPreviews(col.id));
 
             openModal('entry-modal');
             lucide.createIcons();
@@ -1174,10 +1219,10 @@
             let hasAnyValue = false;
             file.columns.forEach(col => {
                 const val = (formData.get(col.id) || '').toString().trim();
-                const photoVal = (formData.get(col.id + '_photo') || '').toString().trim();
-                if (val || photoVal) hasAnyValue = true;
-                rowObj[col.id] = col.type === 'photo' ? photoVal : val;
-                rowObj[col.id + '_photo'] = photoVal;
+                const photos = formPhotosState[col.id] || [];
+                if (val || photos.length > 0) hasAnyValue = true;
+                rowObj[col.id] = col.type === 'photo' ? photos : val;
+                rowObj[col.id + '_photo'] = photos;
             });
 
             if (!hasAnyValue) {
@@ -1347,17 +1392,15 @@
                     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
                     cell.fill = {
                         type: 'pattern',
-                        pattern: 'solid',
-                        fgColor: { argb: 'FF047857' }
-                    };
-                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-                });
-
-                // Set Column Widths
+                // Set Column Widths dynamically based on max number of photos in a column
                 worksheet.getColumn(1).width = 10;
                 file.columns.forEach((col, cIdx) => {
-                    const colHasPhotos = file.rows.some(r => r[col.id + '_photo'] || (col.type === 'photo' && r[col.id]));
-                    worksheet.getColumn(cIdx + 2).width = colHasPhotos ? 24 : 22;
+                    let maxPhotosInCol = 0;
+                    file.rows.forEach(r => {
+                        const count = getCellPhotos(r, col).length;
+                        if (count > maxPhotosInCol) maxPhotosInCol = count;
+                    });
+                    worksheet.getColumn(cIdx + 2).width = maxPhotosInCol > 0 ? Math.max(24, maxPhotosInCol * 11 + 6) : 22;
                 });
 
                 // Data Rows
@@ -1367,10 +1410,10 @@
 
                     file.columns.forEach(col => {
                         const val = row[col.id] || '';
-                        const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                        const photos = getCellPhotos(row, col);
                         const textVal = col.type === 'photo' ? '' : val;
 
-                        if (photoVal) rowHasAnyPhoto = true;
+                        if (photos.length > 0) rowHasAnyPhoto = true;
                         rowValues.push(col.type === 'number' && textVal !== '' && !isNaN(textVal) ? Number(textVal) : textVal);
                     });
 
@@ -1380,25 +1423,27 @@
                     }
                     excelRow.alignment = { vertical: 'middle' };
 
-                    // Embed actual images in Excel cells (whether photo-only or text + photo)
+                    // Embed all photos in Excel cells side-by-side
                     file.columns.forEach((col, cIdx) => {
                         const val = row[col.id] || '';
-                        const photoVal = row[col.id + '_photo'] || (col.type === 'photo' ? val : '');
+                        const photos = getCellPhotos(row, col);
                         const textVal = col.type === 'photo' ? '' : val;
 
-                        if (photoVal && photoVal.startsWith('data:image')) {
-                            const ext = photoVal.includes('image/png') ? 'png' : 'jpeg';
-                            const imageId = workbook.addImage({
-                                base64: photoVal,
-                                extension: ext
-                            });
-                            // Shift image slightly right if cell also has text
-                            const colOffset = textVal ? 1.15 : 0.15;
-                            worksheet.addImage(imageId, {
-                                tl: { col: cIdx + 1 + colOffset, row: excelRow.number - 1 + 0.1 },
-                                ext: { width: 62, height: 62 }
-                            });
-                        }
+                        photos.forEach((photoVal, pIdx) => {
+                            if (photoVal && photoVal.startsWith('data:image')) {
+                                const ext = photoVal.includes('image/png') ? 'png' : 'jpeg';
+                                const imageId = workbook.addImage({
+                                    base64: photoVal,
+                                    extension: ext
+                                });
+                                const baseOffset = textVal ? 0.95 : 0.1;
+                                const colOffset = baseOffset + (pIdx * 0.42);
+                                worksheet.addImage(imageId, {
+                                    tl: { col: cIdx + 1 + colOffset, row: excelRow.number - 1 + 0.12 },
+                                    ext: { width: 56, height: 56 }
+                                });
+                            }
+                        });
                     });
                 });
 
@@ -1477,14 +1522,21 @@
                         if (data.section === 'body' && data.column.index > 0) {
                             const col = file.columns[data.column.index - 1];
                             const row = file.rows[data.row.index];
-                            const photoVal = row && col ? (row[col.id + '_photo'] || (col.type === 'photo' ? row[col.id] : '')) : '';
+                            const photos = getCellPhotos(row, col);
                             const textVal = col && col.type !== 'photo' && row ? row[col.id] : '';
 
-                            if (photoVal) {
-                                data.cell.styles.minCellHeight = 46;
-                                data.cell.styles.minCellWidth = textVal ? 85 : 46;
+                            if (photos.length > 0) {
+                                const colsPerRow = Math.min(photos.length, 3);
+                                const photoRows = Math.ceil(photos.length / 3);
+                                const imgSize = 32;
+                                const gap = 3;
+                                const neededWidth = colsPerRow * (imgSize + gap) + 8;
+                                const neededHeight = photoRows * (imgSize + gap) + (textVal ? 22 : 10);
+
+                                data.cell.styles.minCellHeight = Math.max(44, neededHeight);
+                                data.cell.styles.minCellWidth = Math.max(textVal ? 85 : 44, neededWidth);
                                 if (textVal) {
-                                    data.cell.styles.cellPadding = { top: 4, right: 44, bottom: 4, left: 6 };
+                                    data.cell.styles.valign = 'top';
                                 }
                             } else if (!textVal) {
                                 data.cell.text = ['-'];
@@ -1495,17 +1547,25 @@
                         if (data.section === 'body' && data.column.index > 0) {
                             const col = file.columns[data.column.index - 1];
                             const row = file.rows[data.row.index];
-                            const photoVal = row && col ? (row[col.id + '_photo'] || (col.type === 'photo' ? row[col.id] : '')) : '';
+                            const photos = getCellPhotos(row, col);
                             const textVal = col && col.type !== 'photo' && row ? row[col.id] : '';
 
-                            if (photoVal && photoVal.startsWith('data:image')) {
-                                const format = photoVal.includes('image/png') ? 'PNG' : 'JPEG';
-                                const imgSize = 36;
-                                const x = textVal
-                                    ? data.cell.x + data.cell.width - imgSize - 4
-                                    : data.cell.x + (data.cell.width - imgSize) / 2;
-                                const y = data.cell.y + (data.cell.height - imgSize) / 2;
-                                doc.addImage(photoVal, format, x, y, imgSize, imgSize);
+                            if (photos.length > 0) {
+                                const imgSize = 32;
+                                const gap = 3;
+                                const startY = textVal ? data.cell.y + 18 : data.cell.y + 5;
+                                const startX = data.cell.x + 4;
+
+                                photos.forEach((photoVal, pIdx) => {
+                                    if (photoVal && photoVal.startsWith('data:image')) {
+                                        const format = photoVal.includes('image/png') ? 'PNG' : 'JPEG';
+                                        const gridCol = pIdx % 3;
+                                        const gridRow = Math.floor(pIdx / 3);
+                                        const x = startX + gridCol * (imgSize + gap);
+                                        const y = startY + gridRow * (imgSize + gap);
+                                        doc.addImage(photoVal, format, x, y, imgSize, imgSize);
+                                    }
+                                });
                             }
                         }
                     },
